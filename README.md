@@ -1,19 +1,115 @@
-# 🎈 Blank app template
+# 개인 망각곡선 기반 학습 기억도 분석 프로그램
 
-A simple Streamlit app template for you to modify!
+에빙하우스의 망각곡선을 변형한 `R(t)=ke^(-St)` 모델로 개인의 퀴즈 결과를 분석하는 Streamlit 웹앱입니다. 실제 측정값으로 개인 망각 계수 `S`를 계산하고, 복습 효과, 기억 손실률, 총 기억 유지량, 평균 기억도를 표와 그래프로 보여줍니다.
 
-[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://blank-app-template.streamlit.app/)
+## GitHub에서 웹앱으로 배포하기
 
-### How to run it on your own machine
+GitHub Pages는 Python 서버를 실행하지 못하므로, GitHub 저장소를 **Streamlit Community Cloud**와 연결하여 배포합니다.
 
-1. Install the requirements
+1. GitHub에서 새 저장소를 만듭니다.
+2. 이 폴더의 모든 파일과 숨김 폴더(`.github`, `.streamlit`, `.devcontainer`)를 저장소 루트에 업로드합니다.
+3. [Streamlit Community Cloud](https://share.streamlit.io/)에 GitHub 계정으로 로그인합니다.
+4. `Create app`을 누르고 업로드한 저장소와 브랜치를 선택합니다.
+5. Main file path에 `app.py`를 입력한 뒤 배포합니다.
 
-   ```
-   $ pip install -r requirements.txt
-   ```
+배포가 끝나면 `https://원하는이름.streamlit.app` 형태의 주소에서 앱이 실행됩니다. 이후 GitHub에 코드를 수정하여 올리면 배포된 앱에도 변경 사항이 반영됩니다.
 
-2. Run the app
+### GitHub 저장소 구조
 
-   ```
-   $ streamlit run streamlit_app.py
-   ```
+```text
+repository/
+├── .devcontainer/devcontainer.json
+├── .github/workflows/test.yml
+├── .streamlit/config.toml
+├── tests/
+│   ├── test_app.py
+│   └── test_model.py
+├── app.py
+├── forgetting_model.py
+├── packages.txt
+├── requirements.txt
+└── README.md
+```
+
+- GitHub Actions는 코드를 올릴 때마다 계산 로직과 Streamlit 기본 화면을 자동 검사합니다.
+- `packages.txt`는 배포 서버에 한국어 그래프용 나눔 글꼴을 설치합니다.
+- `.devcontainer` 설정을 통해 GitHub Codespaces에서도 바로 실행할 수 있습니다.
+
+## 실행 방법
+
+명령 프롬프트나 PowerShell에서 이 폴더로 이동한 뒤 아래 명령을 실행합니다.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+브라우저가 자동으로 열리지 않으면 터미널에 표시된 주소(보통 `http://localhost:8501`)로 접속합니다.
+
+## 테스트 방법
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+## 예시 입력값
+
+- 시간 단위: `일`
+- 학습 직후 정답률 `k`: `100`
+- 전체 분석 기간: `14`
+- 실제 측정 데이터: `(1일, 88%)`, `(3일, 70%)`, `(7일, 52%)`
+- 복습 시점: `1, 3, 7`
+- 복습 효과 가중치 `w`: `0.6`
+
+이 예시의 개별 망각 계수는 약 `0.1278`, `0.1189`, `0.0934`이고, 평균 망각 계수 `S`는 약 `0.1134 (1/일)`입니다.
+
+## 예시 출력 해석
+
+복습이 없으면 기억도는 `R(t)=100e^(-0.1134t)`에 따라 감소합니다. 복습 시점에는 직전 기억도와 100%의 차이 중 60%가 회복되고, 그 뒤에는 같은 망각 계수로 다시 감소합니다. 앱은 복습 반영 평균 기억도와 복습 없는 평균 기억도를 함께 비교하여 복습 전략의 효과를 보여줍니다.
+
+## 사용된 수학적 원리
+
+### 1. 지수함수와 개인 망각 계수
+
+기본 망각곡선은 다음과 같습니다.
+
+```text
+R(t) = k * exp(-S*t)
+S = -ln(R(t)/k) / t
+```
+
+각 측정 데이터로 `S`를 계산한 뒤 산술평균을 사용합니다. 이 프로그램에서 `S`는 망각 계수이므로 값이 클수록 더 빠르게 잊는다는 뜻입니다.
+
+### 2. 복습 효과
+
+```text
+복습 직후 기억도 = 복습 직전 기억도 + w * (100 - 복습 직전 기억도)
+```
+
+복습 직후에는 기억도가 불연속적으로 상승하며, 이후에는 다시 지수함수로 감소합니다.
+
+### 3. 미분
+
+```text
+R'(t) = -S*k*exp(-S*t) = -S*R(t)
+```
+
+`R'(t)`는 시간에 따른 기억도의 변화율입니다. 값이 음수이므로 기억도가 감소함을 나타냅니다. 복습 순간에는 그래프가 불연속이므로 미분값이 정의되지 않습니다.
+
+### 4. 적분과 평균 기억도
+
+```text
+총 기억 유지량 = integral from 0 to T of R(t)
+평균 기억도 = 총 기억 유지량 / T
+```
+
+복습이 있으면 복습 시점을 기준으로 구간을 나누고 각 구간의 지수함수를 적분한 뒤 모두 더합니다.
+
+## 입력 오류 처리
+
+- 정답률은 `0~100` 범위만 허용합니다.
+- 학습 직후 정답률 `k`와 S 계산용 측정 정답률은 로그 계산을 위해 `0`보다 커야 합니다.
+- 모든 측정 시간과 복습 시점은 `0`보다 커야 합니다.
+- 모든 측정 시간은 전체 분석 기간 안에 있어야 합니다.
+- 측정 정답률이 `k`보다 크거나 같으면 해당 모델로 양의 망각 계수 `S`를 계산할 수 없으므로 오류를 표시합니다.
+- 전체 분석 기간 밖의 복습 시점은 경고 후 계산에서 제외합니다.
